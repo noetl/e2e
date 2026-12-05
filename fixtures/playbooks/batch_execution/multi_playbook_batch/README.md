@@ -151,35 +151,58 @@ curl -s http://localhost:8082/api/executions/<EXECUTION_ID> | jq '.status'
 
 ### Query PostgreSQL Results Table
 
-Using NoETL REST API for PostgreSQL queries:
+`playbook_batch_results` is written through the `pg_auth` credential
+(`pg_k8s`), not the NoETL server's own database. Don't use
+`POST /api/postgres/execute` here. That endpoint only queries the server's own
+database and returns 400 if the body has `database`, `credential` or
+`connection_string`. Read the table back with a `kind: postgres` step that uses
+the same credential. That playbook is
+[`query_results.yaml`](query_results.yaml), next to this README. It runs three
+single-statement steps: `start` (latest 5 rows), `by_execution` (rows for one
+execution) and `count_results` (total). `by_execution` sends `execution_id` as a
+bound parameter (`$1`), so the value is never spliced into the SQL.
 
 ```bash
-# Get all batch results
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT * FROM playbook_batch_results ORDER BY timestamp DESC LIMIT 5",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+# Register the query playbook
+noetl catalog register fixtures/playbooks/batch_execution/multi_playbook_batch/query_results.yaml
 
-# Get results for specific execution
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT execution_id, http_result, weather_result, data_result, timestamp FROM playbook_batch_results WHERE execution_id = '\''YOUR-EXECUTION-ID'\'' ORDER BY timestamp DESC",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+# Run it for one batch execution (the --input JSON is the workload override)
+echo '{"execution_id": "<BATCH_EXECUTION_ID>"}' > batch_query_input.json
+noetl execute playbook batch_execution/multi_playbook_batch_query_results \
+  --input batch_query_input.json --json
 
-# Count total records
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT COUNT(*) as total FROM playbook_batch_results",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+# Wait for it to finish
+noetl execute status <QUERY_EXECUTION_ID> --json
 ```
 
+`noetl execute` only starts the run, and `execute status` only reports progress.
+Neither returns step output. Each step's rows are in the server's event log, on
+that step's `call.done` event. The other events for the step (claimed, started,
+completed) carry only lifecycle status. The event `result` column is an
+envelope: the postgres tool's output (`{"columns": [...], "rows": [...],
+"row_count": N}`) sits at `result -> 'context' -> 'result' -> 'context' -> 'data'`.
+Read it with `noetl query`. It queries the server's own database (the `noetl`
+schema), which is the valid use of `/api/postgres/execute`:
+
+```bash
+noetl query "SELECT node_name,
+    result -> 'context' -> 'result' -> 'context' -> 'data' AS rowset,
+    result -> 'context' -> 'result' -> 'reference' AS reference
+  FROM noetl.event
+  WHERE execution_id = <QUERY_EXECUTION_ID>
+    AND event_type = 'call.done'
+    AND node_name IN ('start', 'by_execution', 'count_results')
+  ORDER BY event_id" --format json
+```
+
+A result over the worker's inline size budget is stored in the result store
+instead: `rowset` is then null and `reference` holds its locator. To get the
+rows directly in that case, use the SQL client queries below.
+
 ### Using SQL Client (DBeaver, psql, etc.)
+
+The table has no timestamp column. `id` is the batch execution ID, a
+time-ordered snowflake, so `ORDER BY id DESC` lists the newest runs first.
 
 ```sql
 -- View all batch results
@@ -188,10 +211,9 @@ SELECT
     execution_id,
     http_result::jsonb->>'status' as http_status,
     weather_result::jsonb->>'status' as weather_status,
-    data_result::jsonb->>'status' as data_status,
-    timestamp
+    data_result::jsonb->>'status' as data_status
 FROM playbook_batch_results
-ORDER BY timestamp DESC
+ORDER BY id DESC
 LIMIT 10;
 
 -- Get detailed results for specific execution
@@ -199,8 +221,7 @@ SELECT
     execution_id,
     http_result::jsonb,
     weather_result::jsonb,
-    data_result::jsonb,
-    timestamp
+    data_result::jsonb
 FROM playbook_batch_results
 WHERE execution_id = 'YOUR-EXECUTION-ID';
 
@@ -208,14 +229,13 @@ WHERE execution_id = 'YOUR-EXECUTION-ID';
 SELECT 
     COUNT(*) as total_records,
     COUNT(DISTINCT execution_id) as unique_executions,
-    MIN(timestamp) as first_run,
-    MAX(timestamp) as last_run
+    MIN(id) as first_run_id,
+    MAX(id) as last_run_id
 FROM playbook_batch_results;
 
 -- Check for errors in child playbook results
 SELECT 
     execution_id,
-    timestamp,
     CASE 
         WHEN http_result::jsonb->>'status' != 'success' THEN 'HTTP Error'
         WHEN weather_result::jsonb->>'status' != 'success' THEN 'Weather Error'
@@ -223,7 +243,7 @@ SELECT
         ELSE 'All Success'
     END as error_status
 FROM playbook_batch_results
-ORDER BY timestamp DESC;
+ORDER BY id DESC;
 ```
 
 ### Check NoETL Event Log
@@ -400,12 +420,18 @@ noetl catalog list Playbook | grep -E "(http_to_postgres|control_flow|duckdb_gcs
 ```
 
 ### Database Connection Failed
-Verify PostgreSQL accessibility:
+Check that the `pg_k8s` credential can reach its database. Run a single
+`kind: postgres` step with `auth: pg_k8s` and `command: SELECT 1;`. That is the
+results-query playbook under [Query PostgreSQL Results Table](#query-postgresql-results-table)
+with the command swapped. `POST /api/postgres/execute` can't test this: it only
+runs against the NoETL server's own database and returns 400 for `database`,
+`credential` or `connection_string`.
+
 ```bash
-# Test connection via NoETL REST API
+# The NoETL server's own database (no connection fields allowed):
 curl -X POST http://localhost:8082/api/postgres/execute \
   -H "Content-Type: application/json" \
-  -d '{"query": "SELECT 1", "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"}' | jq .
+  -d '{"query": "SELECT 1"}' | jq .
 ```
 
 ### DuckDB Extension Errors

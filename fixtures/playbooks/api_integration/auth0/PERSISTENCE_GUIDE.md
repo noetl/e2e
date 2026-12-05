@@ -246,4 +246,4 @@ Verified Working:
 For issues or questions:
 - Review NoETL logs: `kubectl logs -n noetl deployment/noetl-server`
 - Check execution status: `curl http://localhost:8082/api/executions`
-- Test postgres API: `curl -X POST http://localhost:8082/api/postgres/execute -H 'Content-Type: application/json' -d '{"query": "SELECT session_token FROM auth.sessions LIMIT 1", "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"}'`
+- Check stored sessions: `noetl catalog register fixtures/playbooks/api_integration/auth0/query_sessions.yaml` then `noetl execute playbook api_integration/auth0/query_sessions --json`. It reads `auth.sessions` through the `pg_auth` credential (the `demo_noetl` database). The rows are in the `start` step's `call.done` event, at `result.context.result.context.data`. Don't use `POST /api/postgres/execute` for this: it only queries the NoETL server's own database, which has no `auth` schema, and returns 400 for a body with `database`, `credential` or `connection_string`.

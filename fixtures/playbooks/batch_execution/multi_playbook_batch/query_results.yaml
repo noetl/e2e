@@ -1,0 +1,71 @@
+apiVersion: noetl.io/v2
+kind: Playbook
+metadata:
+  name: multi_playbook_batch_query_results
+  path: batch_execution/multi_playbook_batch_query_results
+  description: >-
+    Read public.playbook_batch_results back through the same pg_auth credential
+    (pg_k8s) that multi_playbook_batch writes it with. Use this instead of
+    POST /api/postgres/execute, which only queries the NoETL server's own
+    database.
+
+workload:
+  pg_auth: pg_k8s
+  # Execution ID of the multi_playbook_batch run to look up. Override it with
+  # `noetl execute playbook ... --input <file>`; it is sent to Postgres as a
+  # bound parameter ($1), never spliced into the SQL text.
+  execution_id: '0'
+
+workflow:
+  # Each query is its own step: the postgres tool returns rows only for the
+  # last statement of a command, and bound params need a single statement.
+  - step: start
+    desc: Latest batch results
+    tool:
+      kind: postgres
+      auth: '{{ pg_auth }}'
+      command: SELECT * FROM public.playbook_batch_results ORDER BY id DESC LIMIT 5
+    next:
+      spec:
+        mode: exclusive
+      arcs:
+        - step: by_execution
+
+  - step: by_execution
+    desc: Results for one execution (execution_id bound as $1)
+    tool:
+      kind: postgres
+      auth: '{{ pg_auth }}'
+      command: |
+        SELECT execution_id, http_result, weather_result, data_result
+        FROM public.playbook_batch_results
+        WHERE execution_id = $1
+      # `string | tojson` keeps the value a JSON string; a bare
+      # '{{ execution_id }}' renders a numeric-looking ID as a number, which
+      # can't bind to the TEXT execution_id column.
+      params:
+        - '{{ execution_id | string | tojson }}'
+    next:
+      spec:
+        mode: exclusive
+      arcs:
+        - step: count_results
+
+  - step: count_results
+    desc: Count total records
+    tool:
+      kind: postgres
+      auth: '{{ pg_auth }}'
+      command: SELECT COUNT(*) AS total FROM public.playbook_batch_results
+    next:
+      spec:
+        mode: exclusive
+      arcs:
+        - step: end
+
+  - step: end
+    tool:
+      kind: python
+      input: {}
+      code: |
+        result = {"status": "completed"}

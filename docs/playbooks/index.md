@@ -5,14 +5,14 @@ title: Playbook Inventory
 
 Generated from `fixtures/playbooks`.
 
-Total playbooks: **162**.
+Total playbooks: **164**.
 
 ## Categories
 
 | Category | Playbooks |
 | --- | ---: |
-| [Api Integration](./categories/api-integration) | 15 |
-| [Batch Execution](./categories/batch-execution) | 15 |
+| [Api Integration](./categories/api-integration) | 16 |
+| [Batch Execution](./categories/batch-execution) | 16 |
 | [Broken Playbooks](./categories/broken-playbooks) | 1 |
 | [Cache Test](./categories/cache-test) | 1 |
 | [Container Callback Happy Path](./categories/container-callback-happy-path) | 1 |
@@ -71,12 +71,14 @@ Total playbooks: **162**.
 | `api_integration/auth0/check_playbook_access` | `fixtures/playbooks/api_integration/auth0/check_playbook_access.yaml` | Check if user has permission to access a playbook.  Input:   - session_token: NoETL session token   - playbook_path: Path to playbook   - action: Action type (execute, view, modify)  Output:   - allowed: Boolean  | http, postgres, python |
 | `api_integration/auth0/get_auth0_token` | `fixtures/playbooks/api_integration/auth0/get_auth0_token.yaml` | Get Auth0 access token using Resource Owner Password Grant. Retrieves Auth0 client secret from NoETL credential table.  Input:   - username: Auth0 user email   - password: Auth0 user password   - auth0_domain: Auth0 tenant domain (default: mestumre-development.us.auth0.com)   - client_id: Auth0 application client ID (default: Jqop7YoaiZalLHdBRo5ScNQ1RJhbhbDN)   - auth0_credential: Credential key for Auth0 client secret (default: auth0_client)  Output:   - access_token: Auth0 access token   - token_type: Token type (Bearer)   - expires_in: Token expiration in seconds  | http, python |
 | `api_integration/auth0/provision_auth_schema` | `fixtures/playbooks/api_integration/auth0/provision_auth_schema.yaml` | Provision authentication schema and tables in demo_noetl database.  Creates auth schema with tables: users, roles, permissions, sessions, audit_log, etc.  Prerequisites: - PostgreSQL database accessible - Admin credentials registered as 'pg_auth'  | postgres, python |
+| `api_integration/auth0/query_sessions` | `fixtures/playbooks/api_integration/auth0/query_sessions.yaml` | Read auth.sessions back through the same pg_auth credential that provision_auth_schema and auth0_login use. The auth schema is provisioned in that credential's database (demo_noetl), not in the NoETL server's own database, so POST /api/postgres/execute can't reach it. | postgres, python |
 | `api_integration/auth0/setup_admin_permissions` | `fixtures/playbooks/api_integration/auth0/setup_admin_permissions.yaml` | Grant admin role full playbook permissions | postgres, python |
 | `api_integration/auth0/test_auth0_full_flow` | `fixtures/playbooks/api_integration/auth0/test_auth0_full_flow.yaml` | End-to-end test of Auth0 authentication flow. Gets token from Auth0, validates it, creates session.  Input:   - username: Auth0 user email (default: kadyapam@gmail.com)   - password: Auth0 user password   - auth0_credential: Credential name for Auth0 client secret  Output:   - session_token: NoETL session token   - user_id: Internal user ID   - auth0_user_id: Auth0 user identifier  | playbook, python |
 | `api_integration/auth0/user_management` | `fixtures/playbooks/api_integration/auth0/user_management.yaml` | User management backend for the admin dashboard. Handles all user and role operations via a single endpoint.  Actions:   - list_users: Get all users with their assigned roles   - list_roles: Get all available roles   - update_user_roles: Update roles for a specific user   - get_user: Get details for a specific user  Input:   - action: Operation to perform (required)   - user_id: User ID (required for update_user_roles, get_user)   - role_names: Array of role names (required for update_user_roles)   - granted_by: User ID of admin making change (optional)   - request_id: Callback request ID (injected by gateway)   - gateway_url: Gateway URL for callbacks (injected by gateway)  Output: Sends callback via gateway with action result  | http, postgres, python |
 | `api_integration/github_metrics` | `fixtures/playbooks/api_integration/github_metrics/github_metrics.yaml` | - | duckdb, http, postgres, python |
 | `api_integration/quantum_networking` | `fixtures/playbooks/api_integration/quantum_networking/quantum_networking_runner.yaml` | Runnable NoETL quantum networking use case with two execution modes:   - nvidia_simulator: local Bell-state simulation (Qiskit Aer path, with fallback)   - ibm_api: IBM Quantum Runtime REST job submission/poll/result retrieval  | python |
 | `batch_execution/multi_playbook_batch` | `fixtures/playbooks/batch_execution/multi_playbook_batch/multi_playbook_batch.yaml` | - | playbook, postgres, python |
+| `batch_execution/multi_playbook_batch_query_results` | `fixtures/playbooks/batch_execution/multi_playbook_batch/query_results.yaml` | Read public.playbook_batch_results back through the same pg_auth credential (pg_k8s) that multi_playbook_batch writes it with. Use this instead of POST /api/postgres/execute, which only queries the NoETL server's own database. | postgres, python |
 | `fixtures/playbooks/batch_execution/frame_heartbeat_regression` | `fixtures/playbooks/batch_execution/frame_heartbeat_regression/frame_heartbeat_regression.yaml` | Regression coverage for long-running cursor frames.  The cursor stage intentionally uses frame.process=frame and calls a slow mock HTTP endpoint for longer than the default 120s frame lease. The expected behavior is that the cursor worker emits frame heartbeats while the frame task is still running, allowing the frame to commit instead of becoming ABANDONED.  | postgres, python |
 | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_chunk_worker` | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_chunk_worker/heavy_payload_pipeline_chunk_worker.yaml` | Process one chunk of IDs and run per-item heavy task-sequence pipeline. | postgres, python |
 | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_in_step` | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_in_step/heavy_payload_pipeline_in_step.yaml` | Simulate large per-item pipeline payloads and compare direct stress vs chunked processing. | playbook, postgres, python |
