@@ -128,13 +128,13 @@ The UI communicates with these Gateway endpoints:
 - `POST /api/auth/check-access` - Permission checking
 - `POST /graphql` - Protected GraphQL endpoint (requires authentication)
 
-### Session Caching with NATS K/V
+### Session Caching with EHDB KV
 
-The Gateway uses NATS K/V as a fast session cache to avoid calling NoETL playbooks for every request:
+The Gateway keeps its own session cache in EHDB KV (bucket `sessions`) to avoid calling NoETL playbooks for every request. The Gateway writes this cache itself after each successful login or validation callback; the auth0 playbooks only touch Postgres and do not write to any session cache:
 
 ```
 ┌─────────┐     ┌─────────┐     ┌──────────────┐     ┌──────────┐
-│   UI    │────▶│ Gateway │────▶│ NATS K/V     │     │ NoETL    │
+│   UI    │────▶│ Gateway │────▶│ EHDB KV      │     │ NoETL    │
 └─────────┘     └────┬────┘     │ (sessions)   │     │ Server   │
                      │          └──────────────┘     └──────────┘
                      │                 │                   │
@@ -146,9 +146,9 @@ The Gateway uses NATS K/V as a fast session cache to avoid calling NoETL playboo
 ```
 
 **Flow:**
-1. **Login:** Gateway calls `auth0_login` playbook → creates session in Postgres + NATS K/V cache
-2. **Subsequent requests:** Gateway checks NATS K/V directly (sub-millisecond)
-3. **Cache miss:** Gateway calls `auth0_validate_session` → refreshes NATS K/V cache
+1. **Login:** Gateway calls `auth0_login` playbook → playbook creates the session in Postgres → Gateway caches the callback result in EHDB KV
+2. **Subsequent requests:** Gateway checks its EHDB KV session cache directly
+3. **Cache miss:** Gateway calls `auth0_validate_session` → Gateway re-caches the validated session in EHDB KV
 
 This provides fast session lookups while keeping Postgres as the source of truth.
 
