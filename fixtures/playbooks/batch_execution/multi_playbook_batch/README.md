@@ -151,33 +151,57 @@ curl -s http://localhost:8082/api/executions/<EXECUTION_ID> | jq '.status'
 
 ### Query PostgreSQL Results Table
 
-Using NoETL REST API for PostgreSQL queries:
+`playbook_batch_results` is written through the `pg_auth` credential
+(`pg_k8s`), not the NoETL server's own database. Don't use
+`POST /api/postgres/execute` here. That endpoint only queries the server's own
+database and returns 400 if the body has `database`, `credential` or
+`connection_string`. Read the table back with a `kind: postgres` step that uses
+the same credential:
 
-```bash
-# Get all batch results
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT * FROM playbook_batch_results ORDER BY timestamp DESC LIMIT 5",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+```yaml
+apiVersion: noetl.io/v2
+kind: Playbook
+metadata:
+  name: multi_playbook_batch_results
+  path: batch_execution/multi_playbook_batch_results
 
-# Get results for specific execution
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT execution_id, http_result, weather_result, data_result, timestamp FROM playbook_batch_results WHERE execution_id = '\''YOUR-EXECUTION-ID'\'' ORDER BY timestamp DESC",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+workload:
+  pg_auth: pg_k8s
+  execution_id: YOUR-EXECUTION-ID
 
-# Count total records
-curl -X POST http://localhost:8082/api/postgres/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "SELECT COUNT(*) as total FROM playbook_batch_results",
-    "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"
-  }' | jq .
+workflow:
+  - step: start
+    tool:
+      kind: postgres
+      auth: "{{ pg_auth }}"
+      command: |
+        -- Latest batch results
+        SELECT * FROM public.playbook_batch_results ORDER BY id DESC LIMIT 5;
+
+        -- Results for a specific execution
+        SELECT execution_id, http_result, weather_result, data_result
+        FROM public.playbook_batch_results
+        WHERE execution_id = '{{ execution_id }}';
+
+        -- Count total records
+        SELECT COUNT(*) AS total FROM public.playbook_batch_results;
+    next:
+      spec:
+        mode: exclusive
+      arcs:
+        - step: end
+
+  - step: end
+    tool:
+      kind: python
+      input: {}
+      code: |
+        result = {"status": "completed"}
 ```
+
+Register and run it the same way as the main playbook (`noetl catalog register ...`,
+then `noetl execute playbook batch_execution/multi_playbook_batch_results --json`),
+and read the rows from the `start` step's result (`command_0`, `command_1`, ...).
 
 ### Using SQL Client (DBeaver, psql, etc.)
 
@@ -400,12 +424,18 @@ noetl catalog list Playbook | grep -E "(http_to_postgres|control_flow|duckdb_gcs
 ```
 
 ### Database Connection Failed
-Verify PostgreSQL accessibility:
+Check that the `pg_k8s` credential can reach its database. Run a single
+`kind: postgres` step with `auth: pg_k8s` and `command: SELECT 1;`. That is the
+results-query playbook under [Query PostgreSQL Results Table](#query-postgresql-results-table)
+with the command swapped. `POST /api/postgres/execute` can't test this: it only
+runs against the NoETL server's own database and returns 400 for `database`,
+`credential` or `connection_string`.
+
 ```bash
-# Test connection via NoETL REST API
+# The NoETL server's own database (no connection fields allowed):
 curl -X POST http://localhost:8082/api/postgres/execute \
   -H "Content-Type: application/json" \
-  -d '{"query": "SELECT 1", "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"}' | jq .
+  -d '{"query": "SELECT 1"}' | jq .
 ```
 
 ### DuckDB Extension Errors

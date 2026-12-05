@@ -246,4 +246,4 @@ Verified Working:
 For issues or questions:
 - Review NoETL logs: `kubectl logs -n noetl deployment/noetl-server`
 - Check execution status: `curl http://localhost:8082/api/executions`
-- Test postgres API: `curl -X POST http://localhost:8082/api/postgres/execute -H 'Content-Type: application/json' -d '{"query": "SELECT session_token FROM auth.sessions LIMIT 1", "connection_string": "postgresql://demo:demo@localhost:54321/demo_noetl"}'`
+- Test postgres API: `curl -X POST http://localhost:8082/api/postgres/execute -H 'Content-Type: application/json' -d '{"query": "SELECT session_token FROM auth.sessions LIMIT 1"}'` (runs against the NoETL server's own database only. A body with `database`, `credential` or `connection_string` is rejected with 400)
