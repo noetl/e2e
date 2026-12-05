@@ -104,7 +104,7 @@ workflow:
       url: "{{ gateway_url }}/api/internal/callback"
       headers:
         Content-Type: application/json
-      data:
+      json:
         request_id: "{{ request_id }}"
         status: "error"
         data:
@@ -181,7 +181,7 @@ workflow:
       url: "{{ gateway_url }}/api/internal/callback"
       headers:
         Content-Type: application/json
-      data:
+      json:
         request_id: "{{ request_id }}"
         status: "error"
         data:
@@ -201,7 +201,7 @@ workflow:
       url: "{{ gateway_url }}/api/internal/callback"
       headers:
         Content-Type: application/json
-      data:
+      json:
         request_id: "{{ request_id }}"
         status: "success"
         data:

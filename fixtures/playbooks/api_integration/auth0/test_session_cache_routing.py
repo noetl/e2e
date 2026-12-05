@@ -21,21 +21,43 @@ callback bodies are loaded from the YAML under test.
 This does not replace a live kind login/cache-hit test (real Auth0 token,
 gateway, NOETL_AUTH_SYNC=false); it pins the playbook side of that contract.
 
+  * http schema: every `kind: http` step carries its request body in a
+    field the worker's HttpConfig actually deserializes (`body`, `json` or
+    `form`, noetl/tools src/tools/http.rs). HttpConfig ignores unknown
+    keys, so a `data:` body is silently dropped and the gateway receives
+    an empty POST.
+
 Run:  python3 test_session_cache_routing.py   (exit 0 = all pass)
 Needs PyYAML and Jinja2 (e.g. `uv run --with pyyaml --with jinja2 ...`).
+A missing dependency is a failure (exit 2). Set AUTH0_TEST_ALLOW_SKIP=1 to
+run without Jinja2 and skip only the routing/rendering sections.
 """
 import os
 import sys
 
-import yaml
+ALLOW_SKIP = os.environ.get("AUTH0_TEST_ALLOW_SKIP") == "1"
+
+try:
+    import yaml
+except ImportError:
+    print("FAIL: PyYAML is required (pip install pyyaml)")
+    sys.exit(2)
 
 try:
     import jinja2
 except ImportError:  # routing/render checks need it; structural + exec checks do not
+    if not ALLOW_SKIP:
+        print("FAIL: Jinja2 is required (pip install jinja2); "
+              "set AUTH0_TEST_ALLOW_SKIP=1 to skip the routing/rendering sections")
+        sys.exit(2)
     jinja2 = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAYBOOKS = ["auth0_login.yaml", "auth0_login_optimized.yaml", "auth0_validate_session.yaml"]
+
+# Request-body fields of the worker's HttpConfig (noetl/tools src/tools/http.rs).
+HTTP_BODY_FIELDS = ("body", "json", "form")
+BODY_METHODS = ("POST", "PUT", "PATCH")
 
 ENV = jinja2.Environment(undefined=jinja2.ChainableUndefined) if jinja2 else None
 FAILS = []
@@ -128,7 +150,30 @@ def structural(name, doc):
           f"{name}: no NATS workload keys")
     dangling = [(s, a["step"]) for s, st in steps.items() for a in arcs_of(st) if a["step"] not in steps]
     check(not dangling, f"{name}: all arc targets resolve {dangling or ''}")
+    for sname, st in steps.items():
+        tool = st.get("tool") or {}
+        if tool.get("kind") != "http":
+            continue
+        check("data" not in tool,
+              f"{name}: {sname} has no `data:` (HttpConfig ignores it; use body/json/form)")
+        if str(tool.get("method", "GET")).upper() in BODY_METHODS:
+            present = [f for f in HTTP_BODY_FIELDS if f in tool]
+            check(len(present) == 1,
+                  f"{name}: {sname} sends its body via exactly one of {HTTP_BODY_FIELDS} (found {present})")
     return steps
+
+
+def http_body(tool):
+    """The request body exactly as the worker's HttpConfig would read it."""
+    present = [f for f in HTTP_BODY_FIELDS if f in tool]
+    return tool[present[0]] if len(present) == 1 else None
+
+
+def callback_body(name, tool, ctx):
+    """Render the success-callback body from the field the worker sends."""
+    raw = http_body(tool)
+    check(isinstance(raw, dict), f"{name}: success callback has a JSON body the worker will send")
+    return render_tree(raw, ctx) if isinstance(raw, dict) else None
 
 
 def test_login():
@@ -154,7 +199,9 @@ def test_login():
           f"{name}: success without request_id -> end")
 
     tool = steps["send_success_callback"]["tool"]
-    body = render_tree(tool["json"], {"request_id": "req-1", "prepare_session_cache": prepared})
+    body = callback_body(name, tool, {"request_id": "req-1", "prepare_session_cache": prepared})
+    if body is None:
+        return
     check(tool["url"].endswith("/api/internal/callback"), f"{name}: callback targets /api/internal/callback")
     check(body["status"] == "success" and body["data"]["status"] == "authenticated",
           f"{name}: callback status success/authenticated")
@@ -184,7 +231,9 @@ def test_login_optimized():
           f"{name}: success without request_id -> end")
 
     tool = steps["send_success_callback"]["tool"]
-    body = render_tree(tool["data"], {"request_id": "req-1", "create_user_session": created})
+    body = callback_body(name, tool, {"request_id": "req-1", "create_user_session": created})
+    if body is None:
+        return
     check(tool["url"].endswith("/api/internal/callback"), f"{name}: callback targets /api/internal/callback")
     check(body["data"]["session_token"] == TOKEN, f"{name}: callback carries the real session token")
     check(body["data"]["user"]["email"] == ROW["email"], f"{name}: callback carries user email")
@@ -216,7 +265,9 @@ def test_validate_session():
           f"{name}: invalid with request_id -> send_invalid_callback -> end")
 
     tool = steps["send_success_callback"]["tool"]
-    body = render_tree(tool["json"], {"request_id": "req-1", "prepare_session_cache": prepared})
+    body = callback_body(name, tool, {"request_id": "req-1", "prepare_session_cache": prepared})
+    if body is None:
+        return
     check(tool["url"].endswith("/api/internal/callback"), f"{name}: callback targets /api/internal/callback")
     check(body["data"]["valid"] is True, f"{name}: callback valid=true")
     check(body["data"]["expires_at"] == ROW["expires_at"], f"{name}: callback carries expires_at")

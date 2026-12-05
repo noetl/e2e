@@ -54,6 +54,21 @@ jobs:
       - name: test-server PFT contract
         run: python3 ci/checks/test_server_contract.py
 
+  # Offline check of the auth0 playbooks' session-cache contract: routing to the
+  # success callback, callback bodies in a field the worker's HTTP tool sends
+  # (body/json/form), and no NATS KV steps. Exits non-zero if Jinja2 is missing.
+  auth0-session-cache:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: install PyYAML and Jinja2
+        run: pip install --quiet pyyaml jinja2
+      - name: auth0 session-cache routing
+        run: python3 fixtures/playbooks/api_integration/auth0/test_session_cache_routing.py
+
   docs:
     runs-on: ubuntu-latest
     steps:
