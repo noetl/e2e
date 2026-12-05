@@ -4,25 +4,26 @@ metadata:
   name: auth0_validate_session
   path: api_integration/auth0/auth0_validate_session
   description: |
-    Validate a NoETL session token and refresh the NATS session cache.
+    Validate a NoETL session token against Postgres.
 
     Flow:
       1. start: Validate the session in Postgres (source of truth)
-      2. If valid: fetch roles, repopulate the NATS K/V cache, send a
-         {valid:true,...} callback to the gateway
+      2. If valid: fetch roles and send a {valid:true,...} callback to the
+         gateway
       3. If invalid/expired: send a {valid:false} callback
 
     Gateway Integration:
-      - Gateway first checks NATS K/V for a cached session
+      - Gateway first checks its EHDB KV session cache
       - On cache miss, the gateway executes this playbook (mirrors the
         check_playbook_access execute-via-callback flow)
-      - This playbook validates from Postgres, repopulates the NATS cache,
-        and POSTs the result to /api/internal/callback
+      - This playbook validates from Postgres and POSTs the result to
+        /api/internal/callback; the gateway then caches the validated
+        session in EHDB KV itself (the playbook writes no cache)
 
     Input:
       - session_token: NoETL session token
       - request_id: Gateway request ID for the callback
-      - callback_subject: Gateway NATS callback subject (legacy/compat)
+      - callback_subject: Legacy callback subject (unused; accepted for compat)
 
     Output (via callback):
       - valid: Boolean (true if the session is valid)
@@ -32,13 +33,10 @@ metadata:
   tags:
   - auth0
   - validation
-  - nats
   - gateway
 workload:
   session_token: ''
   db_credential: pg_auth
-  nats_credential: nats_credential
-  session_bucket: sessions
   callback_subject: ''
   request_id: ''
   gateway_url: http://gateway.gateway.svc.cluster.local
@@ -51,7 +49,7 @@ workflow:
     # session_token is carried out under the non-sensitive alias `sess_ref`:
     # the server + worker redact any result field whose name contains "token"
     # before persisting to the event log, which would replace the real token
-    # with "[REDACTED]" before the NATS-cache step can read it.  expires_at is
+    # with "[REDACTED]" before downstream steps can read it.  expires_at is
     # cast to text to avoid timestamp-serialization drift.
     command: |
       SELECT
@@ -178,32 +176,6 @@ workflow:
           },
           "user": user,
       }
-  next:
-    spec:
-      mode: exclusive
-    arcs:
-    - step: cache_session
-
-- step: cache_session
-  desc: Repopulate the NATS K/V session cache for fast gateway lookups
-  tool:
-    kind: nats
-    auth: '{{ nats_credential }}'
-    operation: kv_put
-    bucket: '{{ session_bucket }}'
-    # Key + value are rendered and written to NATS K/V before the call.done
-    # event redaction fires, so the real token (sourced from sess_ref) reaches
-    # the cache.  The value is built explicitly with the gateway-contract field
-    # name `session_token` so the gateway's CachedSession can read it.
-    key: '{{ prepare_session_cache.session_cache.sess_ref }}'
-    value:
-      session_token: '{{ prepare_session_cache.session_cache.sess_ref }}'
-      user_id: '{{ prepare_session_cache.session_cache.user_id }}'
-      email: '{{ prepare_session_cache.session_cache.email }}'
-      display_name: '{{ prepare_session_cache.session_cache.display_name }}'
-      expires_at: '{{ prepare_session_cache.session_cache.expires_at }}'
-      is_active: '{{ prepare_session_cache.session_cache.is_active }}'
-      roles: '{{ prepare_session_cache.session_cache.roles }}'
   next:
     spec:
       mode: exclusive

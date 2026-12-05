@@ -304,6 +304,21 @@ unknown `kid`, `alg:none` + HS256 forgeries, leeway, tri-state flag parsing,
 and full-step gate wiring (off/shadow allow a bad signature; enforce
 rejects it).
 
+**Offline success-path routing tests** for `auth0_login`,
+`auth0_login_optimized` and `auth0_validate_session` (the gateway caches
+sessions in EHDB KV; the playbooks write no session cache):
+```bash
+uv run --no-project --with pyyaml --with jinja2 \
+  python3 fixtures/playbooks/api_integration/auth0/test_session_cache_routing.py
+```
+Asserts no `kind: nats` / `cache_session` step and no dangling arcs, renders
+the shipped `when:` conditions to check that a successful run routes to
+`send_success_callback` and then `end`, and execs the shipped
+`prepare_session_cache` code to check that the callback body carries the real
+session token, user, roles and `expires_at`. Without Jinja2 the routing and
+rendering sections are skipped. A live kind login plus cache-hit check
+(`NOETL_AUTH_SYNC=false`) is still needed for the gateway's EHDB KV side.
+
 ### Test 4: Session Validation
 
 **Objective**: Verify session token validation returns user details and roles.
