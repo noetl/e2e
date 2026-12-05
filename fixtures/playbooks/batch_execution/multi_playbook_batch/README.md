@@ -176,23 +176,33 @@ noetl execute status <QUERY_EXECUTION_ID> --json
 ```
 
 `noetl execute` only starts the run, and `execute status` only reports progress.
-Neither returns step output. Each step's rows are stored in that step's result in
-the server's event log (`{"columns": [...], "rows": [...], "row_count": N}`).
-Read them with `noetl query`. It queries the server's own database (the `noetl`
+Neither returns step output. Each step's rows are in the server's event log, on
+that step's `call.done` event. The other events for the step (claimed, started,
+completed) carry only lifecycle status. The event `result` column is an
+envelope: the postgres tool's output (`{"columns": [...], "rows": [...],
+"row_count": N}`) sits at `result -> 'context' -> 'result' -> 'context' -> 'data'`.
+Read it with `noetl query`. It queries the server's own database (the `noetl`
 schema), which is the valid use of `/api/postgres/execute`:
 
 ```bash
-noetl query "SELECT node_name, event_type, result FROM noetl.event
+noetl query "SELECT node_name,
+    result -> 'context' -> 'result' -> 'context' -> 'data' AS rowset,
+    result -> 'context' -> 'result' -> 'reference' AS reference
+  FROM noetl.event
   WHERE execution_id = <QUERY_EXECUTION_ID>
+    AND event_type = 'call.done'
     AND node_name IN ('start', 'by_execution', 'count_results')
-    AND result IS NOT NULL
   ORDER BY event_id" --format json
 ```
 
-A large result can be stored as a `result_ref` instead of inline rows. To get
-the rows directly in that case, use the SQL client queries below.
+A result over the worker's inline size budget is stored in the result store
+instead: `rowset` is then null and `reference` holds its locator. To get the
+rows directly in that case, use the SQL client queries below.
 
 ### Using SQL Client (DBeaver, psql, etc.)
+
+The table has no timestamp column. `id` is the batch execution ID, a
+time-ordered snowflake, so `ORDER BY id DESC` lists the newest runs first.
 
 ```sql
 -- View all batch results
@@ -201,10 +211,9 @@ SELECT
     execution_id,
     http_result::jsonb->>'status' as http_status,
     weather_result::jsonb->>'status' as weather_status,
-    data_result::jsonb->>'status' as data_status,
-    timestamp
+    data_result::jsonb->>'status' as data_status
 FROM playbook_batch_results
-ORDER BY timestamp DESC
+ORDER BY id DESC
 LIMIT 10;
 
 -- Get detailed results for specific execution
@@ -212,8 +221,7 @@ SELECT
     execution_id,
     http_result::jsonb,
     weather_result::jsonb,
-    data_result::jsonb,
-    timestamp
+    data_result::jsonb
 FROM playbook_batch_results
 WHERE execution_id = 'YOUR-EXECUTION-ID';
 
@@ -221,14 +229,13 @@ WHERE execution_id = 'YOUR-EXECUTION-ID';
 SELECT 
     COUNT(*) as total_records,
     COUNT(DISTINCT execution_id) as unique_executions,
-    MIN(timestamp) as first_run,
-    MAX(timestamp) as last_run
+    MIN(id) as first_run_id,
+    MAX(id) as last_run_id
 FROM playbook_batch_results;
 
 -- Check for errors in child playbook results
 SELECT 
     execution_id,
-    timestamp,
     CASE 
         WHEN http_result::jsonb->>'status' != 'success' THEN 'HTTP Error'
         WHEN weather_result::jsonb->>'status' != 'success' THEN 'Weather Error'
@@ -236,7 +243,7 @@ SELECT
         ELSE 'All Success'
     END as error_status
 FROM playbook_batch_results
-ORDER BY timestamp DESC;
+ORDER BY id DESC;
 ```
 
 ### Check NoETL Event Log

@@ -66,7 +66,7 @@ md5(random()::text || clock_timestamp()::text)
 - Returns: `{status: "ok", result: [["value1"], ["value2"]], error: null}`
 - Format: Array of arrays (NOT array of objects)
 - Access: `result[0][0]` for first row, first column
-- Scope: runs only against the NoETL server's own database (the `auth` schema lives there). A body with `database`, `credential` or `connection_string` is rejected with 400. To query another database, use a playbook `kind: postgres` step with its credential.
+- Scope: runs only against the NoETL server's own database. The `auth` schema is not there: it is provisioned through `pg_auth` in `demo_noetl`. A body with `database`, `credential` or `connection_string` is rejected with 400. To read `auth.*` tables, use a `kind: postgres` step with `auth: pg_auth`, for example [`query_sessions.yaml`](query_sessions.yaml).
 - Limits: runs read-only first on one pinned connection, with a timeout (`NOETL_POSTGRES_EXECUTE_TIMEOUT_MS`, default 30000) and a row cap (`NOETL_POSTGRES_EXECUTE_MAX_ROWS`, default 10000). Use `LIMIT` for large tables.
 
 ### Verifying the Setup

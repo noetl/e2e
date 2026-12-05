@@ -1,0 +1,38 @@
+apiVersion: noetl.io/v2
+kind: Playbook
+metadata:
+  name: auth0_query_sessions
+  path: api_integration/auth0/query_sessions
+  description: >-
+    Read auth.sessions back through the same pg_auth credential that
+    provision_auth_schema and auth0_login use. The auth schema is provisioned
+    in that credential's database (demo_noetl), not in the NoETL server's own
+    database, so POST /api/postgres/execute can't reach it.
+  tags:
+    - auth0
+    - database
+
+workload:
+  db_credential: pg_auth
+
+workflow:
+  - step: start
+    desc: Latest session token
+    tool:
+      kind: postgres
+      auth: '{{ db_credential }}'
+      command: >-
+        SELECT session_token, user_id, created_at
+        FROM auth.sessions ORDER BY created_at DESC LIMIT 1
+    next:
+      spec:
+        mode: exclusive
+      arcs:
+        - step: end
+
+  - step: end
+    tool:
+      kind: python
+      input: {}
+      code: |
+        result = {"status": "completed"}
