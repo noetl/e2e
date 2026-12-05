@@ -793,36 +793,38 @@ The Auth0 integration enables user authentication and authorization for the noet
 ```
 Client -> noetl-gateway -> Auth0 (authentication) -> noetl-server (playbook execution)
                     |                                       |
-              NATS K/V (session cache)              auth schema (Postgres)
+              EHDB KV (session cache)               auth schema (Postgres)
 ```
 
-### Session Caching with NATS K/V
+### Session Caching with EHDB KV
 
-The gateway uses NATS K/V as a fast session cache to avoid calling playbooks for every request:
+The gateway keeps a fast session cache in EHDB KV (bucket `sessions`) to avoid
+calling playbooks for every request. The gateway writes this cache itself after
+every successful login or validation; the auth0 playbooks do not write to any
+session cache.
 
 **Flow:**
 1. **Login Request:**
    - Gateway receives Auth0 token from client
    - Gateway calls `auth0_login` playbook
    - Playbook validates token, creates user/session in Postgres
-   - Playbook caches session in NATS K/V bucket (`sessions`)
    - Gateway receives callback with session details
+   - Gateway caches the session in EHDB KV
 
 2. **Subsequent Requests:**
-   - Gateway checks NATS K/V for session (fast lookup)
+   - Gateway checks its EHDB KV session cache (fast lookup)
    - If found and valid → use cached session data
    - If not found (cache miss) → call `auth0_validate_session` playbook
    - Playbook validates from Postgres (source of truth)
-   - Playbook refreshes NATS K/V cache
-   - Gateway receives callback
+   - Gateway receives callback and re-caches the session in EHDB KV
 
 **Benefits:**
-- Fast session lookups (sub-millisecond from NATS K/V)
+- Fast session lookups from the gateway's EHDB KV cache
 - Reduced load on NoETL server and Postgres
 - Postgres remains source of truth for session data
 - Automatic cache refresh on validation
 
-**NATS K/V Session Data:**
+**Cached Session Data (gateway `CachedSession`):**
 ```json
 {
   "session_token": "abc123...",
@@ -835,7 +837,6 @@ The gateway uses NATS K/V as a fast session cache to avoid calling playbooks for
 ```
 
 **Required Credentials:**
-- `nats_credential` - NATS connection (url, user, password)
 - `pg_auth` - Postgres connection for auth schema
 
 ## Components
@@ -1113,6 +1114,6 @@ noetl execution create api_integration/auth0/check_playbook_access
 - API key management
 - Role-based data filtering
 - Audit log retention policies
-- Session TTL in NATS K/V (auto-expiration)
+- Session TTL in the gateway's EHDB KV cache (auto-expiration)
 - OAuth2 scope mapping
-- NATS K/V cache invalidation on logout
+- Session cache invalidation on logout

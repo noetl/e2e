@@ -15,13 +15,15 @@ metadata:
     Flow:
       1. start: Validate JWT token (merged with entry point)
       2. create_user_session: Upsert user, inherit same-email roles, create session, and return roles
-      3. cache_and_callback: Cache session + send callback (inline tasks)
-      4. end: Complete
+      3. prepare_session_cache: Build session payload with roles
+      4. send_success_callback: Send callback to gateway (when request_id is set)
+      5. end: Complete
 
     Gateway Integration:
       - Gateway calls this playbook when user authenticates via Auth0
-      - After completion, gateway can fetch session directly from NATS K/V
-      - NATS K/V acts as session cache; Postgres is source of truth
+      - The gateway caches every validated session in EHDB KV itself;
+        this playbook does not write to any session cache
+      - Postgres (auth.sessions) is the source of truth
 
     Input:
       - auth0_token: Auth0 ID token (JWT)
@@ -35,7 +37,6 @@ metadata:
   tags:
     - auth0
     - authentication
-    - nats
     - gateway
     - optimized
 
@@ -44,8 +45,6 @@ workload:
   client_ip: "0.0.0.0"
   auth0_domain: "mestumre-development.us.auth0.com"
   db_credential: pg_auth
-  nats_credential: nats_credential
-  session_bucket: sessions
   callback_subject: ""
   request_id: ""
   gateway_url: "http://gateway.gateway.svc.cluster.local"
@@ -500,8 +499,8 @@ workflow:
         # `sess_ref` (NOT `session_token`).  The server + worker redact any
         # field whose name contains "token" when persisting step results to
         # the event log, which would replace the real token with "[REDACTED]"
-        # before the downstream NATS-cache and gateway-callback steps can read
-        # it.  Carrying it as `sess_ref` lets the real value flow; the outgoing
+        # before the downstream gateway-callback step can read it.  Carrying
+        # it as `sess_ref` lets the real value flow; the outgoing
         # gateway-contract field is still named `session_token` in the callback.
         result = {
             "session_cache": {
@@ -515,43 +514,6 @@ workflow:
             },
             "user": user,
         }
-    next:
-      spec:
-        mode: exclusive
-      arcs:
-        - step: cache_and_callback
-
-  # Step 3: Cache session in NATS and send callback
-  - step: cache_and_callback
-    desc: Cache session in NATS K/V and send callback to gateway
-    tool:
-      kind: nats
-      auth: "{{ nats_credential }}"
-      operation: kv_put
-      bucket: "{{ session_bucket }}"
-      # Key + value are rendered by the worker and written to NATS K/V before
-      # the call.done event (with its event-log redaction) is emitted, so the
-      # real token reaches the cache.  The value is built explicitly here with
-      # the gateway-contract field name `session_token` (sourced from the
-      # non-sensitive `sess_ref`) so the gateway's CachedSession can read it.
-      key: "{{ prepare_session_cache.session_cache.sess_ref }}"
-      value:
-        session_token: "{{ prepare_session_cache.session_cache.sess_ref }}"
-        user_id: "{{ prepare_session_cache.session_cache.user_id }}"
-        email: "{{ prepare_session_cache.session_cache.email }}"
-        display_name: "{{ prepare_session_cache.session_cache.display_name }}"
-        expires_at: "{{ prepare_session_cache.session_cache.expires_at }}"
-        is_active: "{{ prepare_session_cache.session_cache.is_active }}"
-        roles: "{{ prepare_session_cache.session_cache.roles }}"
-      spec:
-        policy:
-          rules:
-            - when: "{{ output.status == 'error' }}"
-              then:
-                do: continue
-            - else:
-                then:
-                  do: continue
     next:
       spec:
         mode: exclusive

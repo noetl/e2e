@@ -12,7 +12,12 @@ metadata:
     Flow:
       1. validate_token: Decode JWT
       2. create_user_session: Upsert user + create session (combined postgres)
-      3. complete: Cache session + send callback (inline tasks)
+      3. send_success_callback: Send callback to gateway (when request_id is set)
+
+    Session caching:
+      The gateway caches every validated session in EHDB KV itself; this
+      playbook does not write to any session cache. Postgres (auth.sessions)
+      is the source of truth.
 
     Expected execution time: ~1 second (down from ~3 seconds)
   tags:
@@ -26,8 +31,6 @@ workload:
   client_ip: "0.0.0.0"
   auth0_domain: "mestumre-development.us.auth0.com"
   db_credential: pg_auth
-  nats_credential: nats_credential
-  session_bucket: sessions
   request_id: ""
   gateway_url: "http://gateway.gateway.svc.cluster.local"
 
@@ -163,12 +166,12 @@ workflow:
       spec:
         mode: exclusive
       arcs:
-        - step: complete
-          when: "{{ result.command_0 is defined }}"
+        - step: send_success_callback
+          when: "{{ result.command_0 is defined and request_id }}"
         - step: send_db_error_callback
           when: "{{ result.command_0 is not defined and request_id }}"
         - step: end
-          when: "{{ result.command_0 is not defined and not request_id }}"
+          when: "{{ not request_id }}"
 
   - step: send_db_error_callback
     desc: Send database error callback to gateway
@@ -189,40 +192,6 @@ workflow:
         mode: exclusive
       arcs:
         - step: end
-
-  # Step 3: Cache session and send callback (inline tasks - no separate steps)
-  - step: complete
-    desc: Cache session in NATS and send callback
-    tool:
-      kind: nats
-      auth: "{{ nats_credential }}"
-      operation: kv_put
-      bucket: "{{ session_bucket }}"
-      key: "{{ create_user_session.command_0.rows[0].session_token }}"
-      value:
-        session_token: "{{ create_user_session.command_0.rows[0].session_token }}"
-        user_id: "{{ create_user_session.command_0.rows[0].user_id }}"
-        email: "{{ create_user_session.command_0.rows[0].email }}"
-        display_name: "{{ create_user_session.command_0.rows[0].display_name }}"
-        expires_at: "{{ create_user_session.command_0.rows[0].expires_at }}"
-        is_active: true
-      spec:
-        policy:
-          rules:
-            - when: "{{ output.status == 'error' }}"
-              then:
-                do: continue
-            - else:
-                then:
-                  do: continue
-    next:
-      spec:
-        mode: exclusive
-      arcs:
-        - step: send_success_callback
-          when: "{{ request_id }}"
-        - step: end
-          when: "{{ not request_id }}"
 
   - step: send_success_callback
     desc: Send success callback to gateway
