@@ -109,7 +109,9 @@ workflow:
       arcs:
         - step: setup_schema
 
-  # Run setup playbooks sequentially (they create database objects)
+  # Run setup playbooks sequentially (they create database objects).
+  # No `retry:` on these `kind: playbook` steps: a retry would dispatch a second
+  # child execution (the server rejects it). Handle child failure in this parent.
   - step: setup_schema
     desc: "Run setup playbooks sequentially (create schema and tables)"
     tool:
@@ -117,9 +119,6 @@ workflow:
       path: "{{ playbook_path }}"
       payload:
         pg_auth: "{{ pg_auth }}"
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     loop:
       in: "{{ setup_playbooks }}"
       iterator: playbook_path
@@ -137,9 +136,6 @@ workflow:
     tool:
       kind: playbook
       path: "{{ test_playbook }}"
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     loop:
       in: "{{ test_playbooks }}"
       iterator: test_playbook

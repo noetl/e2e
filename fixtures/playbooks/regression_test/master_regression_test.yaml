@@ -22,16 +22,16 @@ workload:
     - fixtures/playbooks/interactive_brokers/gateway_test  # IB Gateway not running
     - fixtures/playbooks/container_postgres_init  # Container script handling issue
 
+# No `retry:` on the `kind: playbook` steps below (or on this workbook entry):
+# retrying a playbook step dispatches a second child execution, and the server
+# rejects it at registration. Handle child failures here, in the parent
+# (e.g. in generate_summary), not by re-running the child.
 workbook:
   - name: run_playbook_with_retry
-    desc: "Execute playbook with retry on timeout"
+    desc: "Execute playbook (no tool-level retry: kind playbook is never retried)"
     tool:
       kind: playbook
       return_step: end
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout", "connection_error"]
-        backoff: 5
 
 workflow:
   - step: start
@@ -56,9 +56,6 @@ workflow:
       path: fixtures/playbooks/regression_test/create_test_schema
       payload:
         pg_auth: "{{ pg_auth }}"
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -71,9 +68,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/hello_world
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -85,9 +79,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/control-flow/start_with_action
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -99,9 +90,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/control-flow/end_with_action
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -114,9 +102,6 @@ workflow:
       kind: playbook
       return_step: end
       path: test/vars_simple
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -130,9 +115,6 @@ workflow:
       kind: playbook
       return_step: end
       path: vars_test/test_vars_block
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -144,9 +126,6 @@ workflow:
       kind: playbook
       return_step: end
       path: vars_test/test_vars_template_access
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -158,9 +137,6 @@ workflow:
       kind: playbook
       return_step: end
       path: /vars_test/api_test
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -175,9 +151,6 @@ workflow:
       kind: playbook
       return_step: end
       path: test/cache_simple
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -190,9 +163,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/control_flow_workbook
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -204,9 +174,6 @@ workflow:
       kind: playbook
       return_step: end
       path: control_flow/weather_control_flow
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -219,9 +186,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/playbook_composition/playbook_composition
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -233,9 +197,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/playbook_composition/user_profile_scorer
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -248,9 +209,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/iterator_save_test/iterator_save_test
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -263,9 +221,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/json_serialization_save/json_serialization_save
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -278,9 +233,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/basic/basic
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -292,9 +244,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/cursor/cursor
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -306,9 +255,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/offset/offset
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -320,9 +266,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/max_iterations/max_iterations
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -334,9 +277,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/retry/retry
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -348,9 +288,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/pagination/loop_with_pagination/loop_with_pagination
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -363,9 +300,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/simple_config
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -377,9 +311,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/python_exception
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -391,9 +322,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/http_status_code
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -405,9 +333,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/http_stop_condition
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -419,9 +344,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/postgres_connection
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -433,9 +355,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/retry/duckdb_query
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -448,9 +367,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/save_storage_test/create_tables
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -462,9 +378,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/save_storage_test/save_simple_test
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -476,9 +389,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/save_storage_test/save_delegation_test
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -490,9 +400,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/save_storage_test/save_edge_cases
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -504,9 +411,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/save_storage_test/save_all_storage_types
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -521,9 +425,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/script_execution/python_gcs
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -535,9 +436,6 @@ workflow:
       kind: playbook
       return_step: end
       path: tests/script_execution/python_http
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -553,9 +451,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/http_to_postgres_simple
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -567,9 +462,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/http_to_postgres_direct
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -581,9 +473,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/http_to_postgres_transfer
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -595,9 +484,6 @@ workflow:
       kind: playbook
       return_step: end
       path: examples/data_transfer/http_to_postgres_iterator
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -609,9 +495,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/http_iterator_save_postgres
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -623,9 +506,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/postgres_jsonb_test
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -637,9 +517,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/http_to_databases
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -651,9 +528,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/data_transfer/snowflake_postgres
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -665,9 +539,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/python_psycopg/http_to_postgres_bulk_python
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -682,9 +553,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/duckdb_gcs_workload_identity/workload_identity
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -696,9 +564,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/oauth/google_gcs
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -710,9 +575,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/oauth/google_secret_manager
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -724,9 +586,6 @@ workflow:
       kind: playbook
       return_step: end
       path: api_integration/github_metrics
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -738,9 +597,6 @@ workflow:
       kind: playbook
       return_step: end
       path: api_integration/amadeus_ai_api
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -752,9 +608,6 @@ workflow:
       kind: playbook
       return_step: end
       path: data_processing/wikipedia_processing
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -766,9 +619,6 @@ workflow:
       kind: playbook
       return_step: end
       path: batch_execution/multi_playbook_batch
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -780,9 +630,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/batch_execution/traveler_batch_enrichment_in_step
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -797,9 +644,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/broken_sql
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive
@@ -811,9 +655,6 @@ workflow:
       kind: playbook
       return_step: end
       path: fixtures/playbooks/broken_playbooks/should_error_tool_is_required
-      retry:
-        max_attempts: 2
-        retry_on: ["timeout"]
     next:
       spec:
         mode: exclusive

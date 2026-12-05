@@ -4,33 +4,30 @@ This directory contains test playbooks demonstrating retry functionality for dif
 
 ## Overview
 
-NoETL supports configurable retry logic for all task types. The retry mechanism is implemented at the execution orchestration level (`noetl/tools/tool/execution.py`) and wraps individual plugin executors, making it task-type agnostic.
+The playbooks in this directory retry through **policy rules** on the tool (`tool.spec.policy.rules` with `then: { do: retry, attempts, delay }`). The server evaluates these rules after each attempt.
 
-## Retry Configuration
+The old Python engine (`noetl/tools/tool/execution.py`) is gone. Its `retry: true`, `retry: <int>`, `jitter`, `retry_when` and `stop_when` forms are **not supported**.
 
-Retry can be configured in three ways:
+## Tool-level `retry:` block
 
-### 1. Simple Boolean
-```yaml
-retry: true  # Use default retry policy
-```
+A tool can also carry a `retry:` mapping, which the worker's tools registry applies (noetl/tools#127). Registration validates it (noetl/server#611). Only the mapping form is accepted:
 
-### 2. Integer (Max Attempts)
-```yaml
-retry: 5  # Retry up to 5 times with defaults
-```
-
-### 3. Full Configuration
 ```yaml
 retry:
-  max_attempts: 3           # Maximum number of attempts
-  initial_delay: 1.0        # Initial delay in seconds
-  backoff_multiplier: 2.0   # Exponential backoff multiplier
-  max_delay: 60.0           # Maximum delay between retries
-  jitter: true              # Add random jitter to delays
-  retry_when: "{{ condition }}"  # Jinja2 expression for retry condition
-  stop_when: "{{ condition }}"   # Jinja2 expression to stop retrying
+  max_attempts: 3              # total runs (or max_retries: re-runs after the first; not both)
+  backoff_seconds: 1           # or initial_delay_ms / initial_delay; backoff: fixed|linear|exponential
+  max_delay_ms: 10000          # or max_delay (seconds)
+  backoff_multiplier: 2
+  retry_on_status: [429, 502, 503, 504]   # HTTP results
+  retry_on: [timeout, http]               # error categories
 ```
+
+The following are all rejected at registration:
+- unknown keys;
+- `retry: true` or an integer;
+- `jitter`;
+- `retry_when` / `stop_when` (use policy rules instead);
+- `retry:` on `kind: playbook` or `agent`, because a retry would start a second child execution.
 
 ## Retry Conditions
 
@@ -76,8 +73,7 @@ Retry conditions are Jinja2 expressions with access to:
 
 ### 6. Simple Config Examples
 **File**: `retry_simple_config.yaml`
-- Demonstrates all three configuration formats
-- Shows boolean, integer, and full config
+- Demonstrates policy-rule retries with different attempt counts
 - Single playbook with multiple retry patterns
 
 ## Running Tests
