@@ -5,14 +5,14 @@ title: Playbook Inventory
 
 Generated from `fixtures/playbooks`.
 
-Total playbooks: **162**.
+Total playbooks: **163**.
 
 ## Categories
 
 | Category | Playbooks |
 | --- | ---: |
 | [Api Integration](./categories/api-integration) | 15 |
-| [Batch Execution](./categories/batch-execution) | 15 |
+| [Batch Execution](./categories/batch-execution) | 16 |
 | [Broken Playbooks](./categories/broken-playbooks) | 1 |
 | [Cache Test](./categories/cache-test) | 1 |
 | [Container Callback Happy Path](./categories/container-callback-happy-path) | 1 |
@@ -77,6 +77,7 @@ Total playbooks: **162**.
 | `api_integration/github_metrics` | `fixtures/playbooks/api_integration/github_metrics/github_metrics.yaml` | - | duckdb, http, postgres, python |
 | `api_integration/quantum_networking` | `fixtures/playbooks/api_integration/quantum_networking/quantum_networking_runner.yaml` | Runnable NoETL quantum networking use case with two execution modes:   - nvidia_simulator: local Bell-state simulation (Qiskit Aer path, with fallback)   - ibm_api: IBM Quantum Runtime REST job submission/poll/result retrieval  | python |
 | `batch_execution/multi_playbook_batch` | `fixtures/playbooks/batch_execution/multi_playbook_batch/multi_playbook_batch.yaml` | - | playbook, postgres, python |
+| `batch_execution/multi_playbook_batch_query_results` | `fixtures/playbooks/batch_execution/multi_playbook_batch/query_results.yaml` | Read public.playbook_batch_results back through the same pg_auth credential (pg_k8s) that multi_playbook_batch writes it with. Use this instead of POST /api/postgres/execute, which only queries the NoETL server's own database. | postgres, python |
 | `fixtures/playbooks/batch_execution/frame_heartbeat_regression` | `fixtures/playbooks/batch_execution/frame_heartbeat_regression/frame_heartbeat_regression.yaml` | Regression coverage for long-running cursor frames.  The cursor stage intentionally uses frame.process=frame and calls a slow mock HTTP endpoint for longer than the default 120s frame lease. The expected behavior is that the cursor worker emits frame heartbeats while the frame task is still running, allowing the frame to commit instead of becoming ABANDONED.  | postgres, python |
 | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_chunk_worker` | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_chunk_worker/heavy_payload_pipeline_chunk_worker.yaml` | Process one chunk of IDs and run per-item heavy task-sequence pipeline. | postgres, python |
 | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_in_step` | `fixtures/playbooks/batch_execution/heavy_payload_pipeline_in_step/heavy_payload_pipeline_in_step.yaml` | Simulate large per-item pipeline payloads and compare direct stress vs chunked processing. | playbook, postgres, python |

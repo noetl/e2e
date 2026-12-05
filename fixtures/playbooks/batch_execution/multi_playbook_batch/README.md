@@ -156,52 +156,41 @@ curl -s http://localhost:8082/api/executions/<EXECUTION_ID> | jq '.status'
 `POST /api/postgres/execute` here. That endpoint only queries the server's own
 database and returns 400 if the body has `database`, `credential` or
 `connection_string`. Read the table back with a `kind: postgres` step that uses
-the same credential:
+the same credential. That playbook is
+[`query_results.yaml`](query_results.yaml), next to this README. It runs three
+single-statement steps: `start` (latest 5 rows), `by_execution` (rows for one
+execution) and `count_results` (total). `by_execution` sends `execution_id` as a
+bound parameter (`$1`), so the value is never spliced into the SQL.
 
-```yaml
-apiVersion: noetl.io/v2
-kind: Playbook
-metadata:
-  name: multi_playbook_batch_results
-  path: batch_execution/multi_playbook_batch_results
+```bash
+# Register the query playbook
+noetl catalog register fixtures/playbooks/batch_execution/multi_playbook_batch/query_results.yaml
 
-workload:
-  pg_auth: pg_k8s
-  execution_id: YOUR-EXECUTION-ID
+# Run it for one batch execution (the --input JSON is the workload override)
+echo '{"execution_id": "<BATCH_EXECUTION_ID>"}' > batch_query_input.json
+noetl execute playbook batch_execution/multi_playbook_batch_query_results \
+  --input batch_query_input.json --json
 
-workflow:
-  - step: start
-    tool:
-      kind: postgres
-      auth: "{{ pg_auth }}"
-      command: |
-        -- Latest batch results
-        SELECT * FROM public.playbook_batch_results ORDER BY id DESC LIMIT 5;
-
-        -- Results for a specific execution
-        SELECT execution_id, http_result, weather_result, data_result
-        FROM public.playbook_batch_results
-        WHERE execution_id = '{{ execution_id }}';
-
-        -- Count total records
-        SELECT COUNT(*) AS total FROM public.playbook_batch_results;
-    next:
-      spec:
-        mode: exclusive
-      arcs:
-        - step: end
-
-  - step: end
-    tool:
-      kind: python
-      input: {}
-      code: |
-        result = {"status": "completed"}
+# Wait for it to finish
+noetl execute status <QUERY_EXECUTION_ID> --json
 ```
 
-Register and run it the same way as the main playbook (`noetl catalog register ...`,
-then `noetl execute playbook batch_execution/multi_playbook_batch_results --json`),
-and read the rows from the `start` step's result (`command_0`, `command_1`, ...).
+`noetl execute` only starts the run, and `execute status` only reports progress.
+Neither returns step output. Each step's rows are stored in that step's result in
+the server's event log (`{"columns": [...], "rows": [...], "row_count": N}`).
+Read them with `noetl query`. It queries the server's own database (the `noetl`
+schema), which is the valid use of `/api/postgres/execute`:
+
+```bash
+noetl query "SELECT node_name, event_type, result FROM noetl.event
+  WHERE execution_id = <QUERY_EXECUTION_ID>
+    AND node_name IN ('start', 'by_execution', 'count_results')
+    AND result IS NOT NULL
+  ORDER BY event_id" --format json
+```
+
+A large result can be stored as a `result_ref` instead of inline rows. To get
+the rows directly in that case, use the SQL client queries below.
 
 ### Using SQL Client (DBeaver, psql, etc.)
 
